@@ -3,6 +3,11 @@ services:
   landing:
     image: nginx:1.30.5-alpine
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 50m
+        max-file: '5'
     ports:
       - '${LANDING_PORT:-8100}:80'
     volumes:

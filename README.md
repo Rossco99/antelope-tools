@@ -185,7 +185,7 @@ The committed `.env.<network>` files contain **development values only** (`POSTG
 
 On a production server, run `make secrets` once. It creates `.env.secrets` (not committed, readable only by your user) with strong random values; `make prod-up` requires it and layers it over the network's settings (in development `make <network>` uses it too, if present). Keep a copy of `.env.secrets` somewhere safe: the database password is set when a network's database is first created.
 
-The database user and database name are both `antelope`.
+The database user and database name are both `antelope`. In production that user is not a superuser; the superuser `postgres` has its own password (`POSTGRES_ADMIN_PASSWORD`) and is only used inside the database container. See [docs/deployment.md](docs/deployment.md#database-roles-and-isolation).
 
 ## Testing
 

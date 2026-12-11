@@ -18,7 +18,10 @@ secrets: ##@setup Create .env.secrets with random passwords (never overwrites an
 		umask 077; \
 		{ echo "# Real credentials for this host. Not committed; keep a copy somewhere safe."; \
 		  echo "# Layered over .env.<network> by make <network>."; \
+		  echo "# database password of the ordinary role hapi and Hasura use"; \
 		  echo "POSTGRES_PASSWORD=$$(python3 -c 'import secrets; print(secrets.token_hex(24))')"; \
+		  echo "# production only: the database superuser, used only inside the database container"; \
+		  echo "POSTGRES_ADMIN_PASSWORD=$$(python3 -c 'import secrets; print(secrets.token_hex(24))')"; \
 		  echo "HASURA_GRAPHQL_ADMIN_SECRET=$$(python3 -c 'import secrets; print(secrets.token_hex(32))')"; \
 		} > .env.secrets; \
 		echo "created .env.secrets (readable only by you)"; \
@@ -111,6 +114,7 @@ prod-check:
 	@if [ -z "$(NETWORK)" ]; then echo "usage: make $(MAKECMDGOALS) NETWORK=<network>  (one of: $(NETWORKS))"; exit 1; fi
 	@if [ ! -f ".env.$(NETWORK)" ]; then echo "unknown network '$(NETWORK)' (one of: $(NETWORKS))"; exit 1; fi
 	@if [ ! -f .env.secrets ]; then echo ".env.secrets is missing: run 'make secrets' first"; exit 1; fi
+	@if ! grep -q '^POSTGRES_ADMIN_PASSWORD=.' .env.secrets; then echo ".env.secrets has no POSTGRES_ADMIN_PASSWORD: move it aside and run 'make secrets' (see docs/deployment.md, Secrets)"; exit 1; fi
 
 prod-env: prod-check
 	@mkdir -p .deploy && chmod 700 .deploy
