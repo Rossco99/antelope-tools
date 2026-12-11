@@ -11,13 +11,29 @@ x-env: &env
 
 x-restart: &restart
   restart: unless-stopped
+  # bounded logs: Docker keeps them forever otherwise
+  logging:
+    driver: json-file
+    options:
+      max-size: 50m
+      max-file: '5'
 
 services:
   postgres:
-    <<: [*env, *restart]
+    # only the database settings, not the whole network file (which holds the
+    # Hasura admin secret); internal network only, so no internet access
+    <<: *restart
     image: postgres:18.6-alpine
+    networks: [backend]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: '${POSTGRES_ADMIN_PASSWORD:?run make secrets: POSTGRES_ADMIN_PASSWORD is missing}'
+      POSTGRES_DB: '${POSTGRES_DB}'
+      APP_DB_USER: '${POSTGRES_USER}'
+      APP_DB_PASSWORD: '${POSTGRES_PASSWORD}'
     volumes:
       - postgres_data:/var/lib/postgresql
+      - ./deploy/postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
@@ -27,6 +43,8 @@ services:
   hapi:
     <<: [*env, *restart]
     build: ./hapi
+    # backend: database and Hasura; default: the chains, Hyperion, bp.json files
+    networks: [backend, default]
     depends_on:
       postgres:
         condition: service_healthy
@@ -34,7 +52,9 @@ services:
       HAPI_DATABASE_URL: 'postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}'
       HAPI_HASURA_URL: http://hasura:8080/v1/graphql
       HAPI_HASURA_ADMIN_SECRET: '${HASURA_GRAPHQL_ADMIN_SECRET}'
-      HAPI_SERVER_ADDRESS: hapi
+      # listen on both of its networks (Hasura calls it on the internal one);
+      # neither is published
+      HAPI_SERVER_ADDRESS: 0.0.0.0
       HAPI_SERVER_PORT: '9090'
     healthcheck:
       test:
@@ -49,6 +69,8 @@ services:
   hasura:
     <<: *restart
     image: hasura/graphql-engine:v2.50.3.cli-migrations-v3
+    # internal network only: Hasura needs only the database and hapi
+    networks: [backend]
     depends_on:
       postgres:
         condition: service_healthy
@@ -80,6 +102,8 @@ services:
   webapp:
     <<: *restart
     build: ./webapp
+    # backend: proxies the API to Hasura; default: the published port
+    networks: [backend, default]
     depends_on:
       hasura:
         condition: service_healthy
@@ -90,6 +114,12 @@ services:
       interval: 15s
       timeout: 5s
       retries: 10
+
+networks:
+  # no route to the internet: a compromised database or Hasura can't call out
+  backend:
+    internal: true
+  default:
 
 volumes:
   postgres_data:

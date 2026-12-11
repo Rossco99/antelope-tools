@@ -284,10 +284,35 @@ Containers restart automatically after a crash or a server reboot.
 
 ## 6. Secrets
 
-- `.env.secrets` (created by `make secrets`, readable only by its owner) holds `POSTGRES_PASSWORD` and `HASURA_GRAPHQL_ADMIN_SECRET`. It is never committed.
+- `.env.secrets` (created by `make secrets`, readable only by its owner) holds `POSTGRES_PASSWORD`, `POSTGRES_ADMIN_PASSWORD` and `HASURA_GRAPHQL_ADMIN_SECRET`. It is never committed.
 - `make prod-up` combines `.env.<network>` and `.env.secrets` into `.deploy/<network>.env` (also not committed, readable only by its owner).
-- Postgres stores the password when a network's database is first created. Changing `POSTGRES_PASSWORD` later also requires changing it inside each database, or recreating it.
+- Postgres stores the passwords when a network's database is first created. Changing them later also requires changing them inside each database, or recreating it.
 - Hasura runs with the admin secret, the console off, and anonymous visitors limited to the read-only `guest` role.
+
+### Database roles and isolation
+
+- hapi and Hasura connect as `antelope` (`POSTGRES_PASSWORD`): the owner of the network's database but **not a superuser**, so it can't change server settings (`ALTER SYSTEM`) or run programs (`COPY ... FROM PROGRAM`). `deploy/postgres-init/10-app-role.sh` creates it when a database is first created.
+- The superuser `postgres` (`POSTGRES_ADMIN_PASSWORD`) is only used inside the database container, e.g. `docker exec -it antelope-jungle-postgres-1 psql -U postgres antelope`.
+- The database container gets only its own settings, not the whole network file (no Hasura admin secret).
+- Postgres and Hasura are on an internal Docker network (`backend`) with **no internet access**. hapi (which reads the chains and bp.json files) and the webapp (published port) are also on the default network.
+- Time ranges from the public API actions (`cpu_benchmark`, `missed_blocks`, `transactions`) are checked against a fixed list and passed to SQL as bound parameters.
+
+### Rotating secrets and rebuilding databases
+
+To replace every secret (e.g. after a compromise) and start each database from scratch:
+
+```bash
+cd ~/antelope-tools
+mv .env.secrets .env.secrets.old-$(date +%F)     # keep it until the rebuild is done, then delete it
+make secrets
+for n in mainnet jungle wax waxtestnet telos telostestnet xpr xprtestnet libre libretestnet fio fiotestnet ultra ultratestnet; do
+  make prod-env NETWORK=$n
+  NETWORK=$n docker compose -p antelope-$n -f docker-compose.prod.yaml --env-file .deploy/$n.env down -v   # deletes that network's database
+  make prod-up NETWORK=$n
+done
+```
+
+Producers, nodes and endpoints resync from the chains within minutes; CPU benchmark history is backfilled from Hyperion (30 days). Endpoint check history and SHiP block history are lost.
 
 ## 7. Backups
 
