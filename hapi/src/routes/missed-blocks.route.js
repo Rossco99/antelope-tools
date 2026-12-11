@@ -1,5 +1,7 @@
 const Joi = require('joi')
 
+const { rangeUtil } = require('../utils')
+
 const { missedBlocksService } = require('../services')
 
 module.exports = {
@@ -11,7 +13,9 @@ module.exports = {
     validate: {
       payload: Joi.object({
         input: Joi.object({
-          range: Joi.string().required()
+          range: Joi.string()
+            .valid(...rangeUtil.RANGES)
+            .required()
         }).required()
       }).options({ stripUnknown: true })
     },

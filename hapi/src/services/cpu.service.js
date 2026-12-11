@@ -2,7 +2,8 @@ const {
   axiosUtil,
   hasuraUtil,
   sequelizeUtil,
-  getGranularityFromRange
+  getGranularityFromRange,
+  rangeUtil
 } = require('../utils')
 const { eosConfig } = require('../config')
 
@@ -113,11 +114,14 @@ const syncFromHyperion = async () => {
 }
 
 const getBenchmark = async (range = '3 Hours') => {
+  // range comes from a public API action: only known values, passed as a
+  // bound parameter; granularity is one of a fixed set of words
+  rangeUtil.assertRange(range)
   const granularity = getGranularityFromRange(range)
   const [rows] = await sequelizeUtil.query(`
     WITH interval AS (
       SELECT generate_series(
-        date_trunc('${granularity}', now()) - '${range}'::interval,
+        date_trunc('${granularity}', now()) - $range::interval,
         date_trunc('${granularity}', now()),
         '1 ${granularity}'::interval
       ) AS value
@@ -136,7 +140,7 @@ const getBenchmark = async (range = '3 Hours') => {
       1, 
       cpu.account
     ORDER BY 
-      1 ASC`)
+      1 ASC`, { bind: { range } })
 
   return rows
 }

@@ -1,11 +1,18 @@
-const { sequelizeUtil, getGranularityFromRange } = require('../utils')
+const {
+  sequelizeUtil,
+  getGranularityFromRange,
+  rangeUtil
+} = require('../utils')
 
 const getTransactions = async (range = '3 Hours') => {
+  // range comes from a public API action: only known values, passed as a
+  // bound parameter; granularity is one of a fixed set of words
+  rangeUtil.assertRange(range)
   const granularity = getGranularityFromRange(range)
   const [rows] = await sequelizeUtil.query(`
     WITH interval AS (
       SELECT generate_series(
-        date_trunc('${granularity}', now()) - '${range}'::interval,
+        date_trunc('${granularity}', now()) - $range::interval,
         date_trunc('${granularity}', now()),
         '1 ${granularity}'::interval
       ) AS value
@@ -25,7 +32,7 @@ const getTransactions = async (range = '3 Hours') => {
       1
     ORDER BY
       1 ASC
-  `)
+  `, { bind: { range } })
 
   return rows
 }
